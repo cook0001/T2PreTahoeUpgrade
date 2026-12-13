@@ -76,3 +76,12 @@ Boot Sonoma/Sequoia with `-t2predbg`, check System Settings -> Software Update (
 ```sh
 log show --last 15m --predicate 'eventMessage CONTAINS "t2pre" OR process IN {"softwareupdated","suhelperd","mobileassetd","InstallAssistant","osinstallersetupd","bosUpdateProxy"}' --style compact
 ```
+
+## Credits and Attribution
+
+Derived from [T2TahoeFixup](https://github.com/cook0001/T2TahoeFixup) (BSD 3-Clause):
+
+- **Matteo Iaccarino (`@matteoiacca`)**: Original `T2TahoeFixup` (`1.0.x`) dropped-T2 Lilu hooking design, boot-argument conventions, and `org.t2tahoefixup.*` bundle namespace.
+- **Daniel Cook (`@cook0001`)**: `T2TahoeFixup` `1.1.x` open-source implementation (`AppleEFINVRAM` / `IODTNVRAM` read-hook pattern, build/verification scripts) and `T2PreTahoeUpgrade`.
+- **Yan Zhaltkevich (`@yan-zhaltkevich`)**: `T2TahoeFixup` test and audit contributions retained under the upstream BSD 3-Clause notice.
+- **Acidanthera**: `Lilu` and `MacKernelSDK` (build-time dependencies fetched via `make deps`).
