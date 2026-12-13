@@ -1,0 +1,70 @@
+name: BridgePatcher & T2TahoeFixup Compatibility
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 7 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: compat-check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  compat:
+    name: Dropped T2 Models & Disjoint Kernel Range
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted tree
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: trusted
+          persist-credentials: false
+
+      - name: Checkout pull request
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: pr
+          persist-credentials: false
+
+      - name: Checkout BridgePatcher
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: bridgepatcher/BridgePatcher
+          ref: main
+          path: bridgepatcher
+          persist-credentials: false
+          lfs: false
+
+      - name: Checkout T2TahoeFixup
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: cook0001/T2TahoeFixup
+          ref: main
+          path: t2tahoefixup
+          persist-credentials: false
+
+      - name: Run compatibility check
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          script="trusted/.github/scripts/check_compat.py"
+          if [ ! -f "$script" ]; then
+            script="pr/.github/scripts/check_compat.py"
+          fi
+          target="trusted"
+          if [ "$EVENT" = "pull_request" ]; then
+            target="pr"
+          fi
+          python3 -I "$script" --root "$target" --bridgepatcher bridgepatcher --t2tahoefixup t2tahoefixup
