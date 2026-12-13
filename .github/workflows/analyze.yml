@@ -1,0 +1,54 @@
+name: Static Analysis & Host Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: analyze-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  host-tests:
+    name: Host Unit Tests (Linux, ASan + UBSan)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run C++ policy tests with Clang (ASan + UBSan)
+        run: make clean && make test HOST_CXX=clang++
+
+      - name: Run C++ policy tests with GCC (ASan + UBSan)
+        run: make clean && make test HOST_CXX=g++
+
+      - name: Run Python script unit tests
+        run: python3 -W error -m unittest discover -s tests -v
+
+  clang-analyzer:
+    name: Clang Static Analyzer (macOS)
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch pinned Lilu and MacKernelSDK
+        run: make deps
+
+      - name: Run Clang Static Analyzer
+        run: make analyze
