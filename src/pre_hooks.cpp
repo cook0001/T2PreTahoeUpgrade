@@ -34,6 +34,7 @@ constexpr int32_t kPolicyGateUnknown = 0;
 constexpr int32_t kPolicyGateAllowed = 1;
 constexpr int32_t kPolicyGateBlocked = 2;
 
+sysctl_oid *vmmPresentOid = nullptr;
 sysctl_oid *hwModelOid = nullptr;
 sysctl_oid *hwTargetOid = nullptr;
 
@@ -53,6 +54,7 @@ OSData *sSpoofModelData[2][2] {};    // [uppercase][hadTrailingNul]
 OSString *sSpoofModelString[2] {};   // [uppercase]
 const OSSymbol *sSecureBootPolicyKey = nullptr;
 int32_t sSecureBootPolicyGate = kPolicyGateUnknown;
+bool sLoggedPolicyAbsent = false;
 
 sysctl_oid *scanOidList(sysctl_oid_list *list, const char *name) {
 	if (!list || !name)
@@ -119,12 +121,14 @@ int sysctlVmmPresent(struct sysctl_oid *oidp, void *arg1, int arg2, struct sysct
 	if (req && req->newptr != 0)
 		return orgVmmPresentHandler ? orgVmmPresentHandler(oidp, arg1, arg2, req) : EPERM;
 
-	char procName[64] {};
-	int pid = 0;
-	if (isCallerUpdateSysctl(req, procName, sizeof(procName), &pid)) {
-		SYSLOG_COND(state.isDebug, "t2pre", "sysctl kern.hv_vmm_present (%s[%d]) -> 1", procName, pid);
-		int32_t v = 1;
-		return SYSCTL_OUT(req, &v, sizeof(v));
+	if (oidp == vmmPresentOid) {
+		char procName[64] {};
+		int pid = 0;
+		if (isCallerUpdateSysctl(req, procName, sizeof(procName), &pid)) {
+			SYSLOG_COND(state.isDebug, "t2pre", "sysctl kern.hv_vmm_present (%s[%d]) -> 1", procName, pid);
+			int32_t v = 1;
+			return SYSCTL_OUT(req, &v, sizeof(v));
+		}
 	}
 
 	if (orgVmmPresentHandler)
@@ -259,15 +263,18 @@ bool publishSecureBootPolicyDecision(int32_t decision) {
 	                                   false, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE);
 }
 
-// Never spoof T2 Secure Boot NVRAM variables under Medium or Full Security.
+// Always fail closed if AppleSecureBootPolicy is absent or not 0x00, even under
+// -t2preforce, so Medium/Full Security never receives a mismatched ApBoardID.
+// Avoid latching kPolicyGateBlocked on a null lookup so an early-boot read before
+// NVRAM populates AppleSecureBootPolicy cannot permanently disable spoofing.
 bool evaluateSecureBootPolicyObject(LIBKERN_CONSUMED OSObject *policyObj) {
 	if (!policyObj) {
-		int32_t decision = state.isForced ? kPolicyGateAllowed : kPolicyGateBlocked;
-		if (publishSecureBootPolicyDecision(decision)) {
-			SYSLOG("t2pre", "AppleSecureBootPolicy absent; NVRAM identity spoof %s",
-			       decision == kPolicyGateAllowed ? "allowed via -t2preforce" : "disabled");
+		bool expected = false;
+		if (__atomic_compare_exchange_n(&sLoggedPolicyAbsent, &expected, true,
+		                                false, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
+			SYSLOG("t2pre", "AppleSecureBootPolicy absent; failing closed until readable");
 		}
-		return __atomic_load_n(&sSecureBootPolicyGate, __ATOMIC_ACQUIRE) == kPolicyGateAllowed;
+		return false;
 	}
 
 	uint32_t policy = UINT32_MAX;
@@ -549,8 +556,10 @@ bool installSysctlHooks(KernelPatcher &patcher) {
 		return false;
 	}
 
+	vmmPresentOid = vmmOid;
 	orgVmmPresentHandler = routeSysctlHandler(patcher, vmmOid->oid_handler, sysctlVmmPresent);
 	if (!orgVmmPresentHandler) {
+		vmmPresentOid = nullptr;
 		SYSLOG("t2pre", "Failed to route kern.hv_vmm_present; staying dormant");
 		state.isDormant = true;
 		return false;

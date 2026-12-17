@@ -130,9 +130,10 @@ $$($(1)_PLIST): Info.plist $(VERSION_STAMP)
 	@mkdir -p $$(dir $$@)
 	python3 -c 'import plistlib, sys; p = plistlib.loads(open(sys.argv[1], "rb").read()); p["CFBundleVersion"] = sys.argv[3]; p["CFBundleShortVersionString"] = sys.argv[3]; p["T2PreTahoeUpgradeBuild"] = sys.argv[4]; open(sys.argv[2], "wb").write(plistlib.dumps(p))' "$$<" "$$@" "$(BUILD_VERSION)" "$(BUILD_TAG)"
 
-$$($(1)_ZIP): $$($(1)_BIN) $$($(1)_PLIST)
+$$($(1)_ZIP): $$($(1)_BIN) $$($(1)_PLIST) LICENSE
 	@rm -f $$@
-	cd $(BUILD_DIR)/$(1) && zip -rq ../$$(notdir $$@) $(PRODUCT).kext
+	@cp LICENSE $(BUILD_DIR)/$(1)/LICENSE
+	cd $(BUILD_DIR)/$(1) && zip -rq ../$$(notdir $$@) $(PRODUCT).kext LICENSE
 
 .PHONY: $(1)
 $(1): $$($(1)_ZIP)

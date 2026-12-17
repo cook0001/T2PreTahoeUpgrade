@@ -106,55 +106,75 @@ void testNvramKeyClassification() {
 }
 
 void testProcessPolicy() {
-	// Update / installer daemons (full names and 16-byte BSD p_comm truncations).
-	const char *allowed[] = {
+	// Update / installer daemons allowed for both sysctl and NVRAM identity hooks
+	// (full names, 32-char XNU p_name truncations, and non-com.apple.* 16-char p_comm truncations).
+	const char *allowedBoth[] = {
 		"softwareupdated",
 		"softwareupdate",
 		"suhelperd",
 		"com.apple.mobile.softwareupdated",
 		"SoftwareUpdateNotificationManager",
-		"SoftwareUpdateNo", // 16-char p_comm truncation
+		"SoftwareUpdateNotificationManage", // 32-char XNU p_name truncation
+		"SoftwareUpdateNo",                 // 16-char BSD p_comm truncation
+		"com.apple.SoftwareUpdateNotificationManager",
+		"com.apple.SoftwareUpdateNotifica", // 32-char XNU p_name truncation
 		"SoftwareUpdateLauncher",
-		"SoftwareUpdateLa", // 16-char p_comm truncation
+		"SoftwareUpdateLa",                 // 16-char p_comm truncation
 		"com.apple.SoftwareUpdate.UpdateBrainService",
-		"com.apple.Softwa", // 16-char p_comm truncation
-		"mobileassetd",
-		"com.apple.MobileAsset.DownloadService.Builtin",
+		"com.apple.SoftwareUpdate.UpdateB", // 32-char XNU p_name truncation
 		"com.apple.MobileSoftwareUpdate.UpdateBrainService",
-		"com.apple.Mobile", // 16-char p_comm truncation
+		"com.apple.MobileSoftwareUpdate.CleanupPreparePathService",
+		"com.apple.MobileSoftwareUpdate.CryptegraftService",
+		"com.apple.MobileSoftwareUpdate.U", // 32-char XNU p_name truncation
+		"com.apple.MobileSoftwareUpdate.C", // 32-char XNU p_name truncation
 		"com.apple.NRD.UpdateBrainService",
 		"MobileSoftwareUpdate",
+		"MobileSoftwareUp",                 // 16-char p_comm truncation
 		"UpdateBrainService",
+		"UpdateBrainServi",                 // 16-char p_comm truncation
 		"CryptegraftService",
+		"CryptegraftServi",                 // 16-char p_comm truncation
 		"cryptegraft",
 		"InstallAssistant",
 		"Install macOS Tahoe",
+		"Install macOS Ta",                 // 16-char p_comm truncation (still keeps space boundary)
 		"osinstallersetupd",
-		"osinstallersetup", // 16-char p_comm truncation
+		"osinstallersetup",                 // 16-char p_comm truncation
 		"OSInstaller",
 		"OSISetup",
 		"startosinstall",
 		"OSUpdateAssistant",
-		"OSUpdateAssistan", // 16-char p_comm truncation
+		"OSUpdateAssistan",                 // 16-char p_comm truncation
 		"osupdateassistd",
-		"osupdateassist",
 		"macOS Update Assistant",
-		"macOS Update Ass", // 16-char p_comm truncation
+		"macOS Update Ass",                 // 16-char p_comm truncation
 		"macOS-Updateassistent",
+		"macOS-Updateassi",                 // 16-char p_comm truncation
 		"system_installd",
 		"installd",
 		"installer",
 		"bootinstalld",
-		"CleanupPrepare",
+		"CleanupPreparePathService",
+		"CleanupPreparePa",                 // 16-char p_comm truncation
 		"ramrod",
-		"cryptexd",
-		"cryptexctl",
 		"msu_run_update",
 	};
-	for (const char *proc : allowed) {
+	for (const char *proc : allowedBoth) {
 		EXPECT(!t2pre::isExcludedFirmwareProcess(proc));
 		EXPECT(t2pre::isUpdateSysctlProcess(proc));
 		EXPECT(t2pre::isUpdateNvramProcess(proc));
+	}
+
+	// MobileAsset daemons get sysctl discovery hooks only (no global NVRAM ApBoardID spoof).
+	const char *sysctlOnly[] = {
+		"mobileassetd",
+		"com.apple.MobileAsset.DownloadService.Builtin",
+		"com.apple.MobileAsset.AssetServ", // 32-char XNU p_name truncation
+	};
+	for (const char *proc : sysctlOnly) {
+		EXPECT(!t2pre::isExcludedFirmwareProcess(proc));
+		EXPECT(t2pre::isUpdateSysctlProcess(proc));
+		EXPECT(!t2pre::isUpdateNvramProcess(proc));
 	}
 
 	// Firmware, bridgeOS, kernel, launchd, and diagnostic processes must NEVER be spoofed.
@@ -166,13 +186,19 @@ void testProcessPolicy() {
 		"bosreporter",
 		"boswatcher",
 		"FirmwareUpdateLauncher",
-		"FirmwareUpdateLa", // 16-char p_comm truncation
+		"FirmwareUpdateLa",                 // 16-char p_comm truncation
+		"FirmwarePasswordService",
+		"FirmwarePassword",                 // 16-char p_comm truncation
+		"firmwarepasswd",
+		"firmwaresyncd",
 		"efiupdater",
+		"com.apple.MobileAccessoryUpdater.fudHelperAgent",
+		"com.apple.MobileAccessoryUpdater", // 32-char XNU p_name truncation
 		"remoted",
 		"eoshostd",
 		"multiversed",
 		"xartstorageremoted",
-		"xartstorageremot", // 16-char p_comm truncation
+		"xartstorageremot",                 // 16-char p_comm truncation
 		"kernel_task",
 		"launchd",
 		"nvram",
@@ -185,14 +211,35 @@ void testProcessPolicy() {
 		EXPECT(!t2pre::isUpdateNvramProcess(proc));
 	}
 
-	// Unrelated processes and ambiguous 16-char prefixes must pass through untouched.
+	// Cryptex daemons, unrelated processes, installer diagnostics, and ambiguous 16-char
+	// com.apple.* prefixes must pass through untouched.
 	const char *passthrough[] = {
+		"cryptexd",
+		"cryptexctl",
+		"cryptexctl.research",
+		"cryptexctl.resea",
 		"Finder",
 		"WindowServer",
 		"Safari",
-		"com.apple.mobile", // must NOT match com.apple.mobile.softwareupdated by 16-char truncation
+		"com.apple.Mobile",
+		"com.apple.Softwa",
+		"com.apple.mobile",
+		"com.apple.MobileFileIntegrity",
+		"com.apple.MobileInstallationHelperService",
+		"Install macOSFake",
+		"Install macOS",
+		"installer-core",
+		"installerauthagent",
+		"installerauthage",
+		"installerdiagd",
+		"installerdiagwatcher",
+		"installerdiagwat",
 		"installer_helper",
 		"installd_extra",
+		"osupdateassist",
+		"UpdateBrain",
+		"Cryptegraft",
+		"CleanupPrepare",
 		"",
 	};
 	for (const char *proc : passthrough) {

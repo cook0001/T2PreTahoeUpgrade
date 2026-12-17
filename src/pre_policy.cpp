@@ -42,8 +42,10 @@ const size_t kNativeTahoeModelCount = sizeof(kNativeTahoeModels) / sizeof(kNativ
 namespace {
 
 enum class MatchMode : uint8_t {
-	ExactOrTrunc16,
+	ExactOrTrunc,
 	ExactOnly,
+	DotPrefix,
+	SpacePrefix,
 	Prefix,
 };
 
@@ -55,63 +57,79 @@ struct ProcessPattern {
 // Processes that own live T2 communication, firmware flashing, kernel state,
 // or user diagnostics must always observe genuine hardware identity.
 constexpr ProcessPattern kExcludedFirmwareProcesses[] = {
-	{ "bridgeosupdated",        MatchMode::ExactOrTrunc16 },
-	{ "bridgeOSUpdate",         MatchMode::Prefix         },
-	{ "bosUpdateProxy",         MatchMode::ExactOrTrunc16 },
-	{ "bosreporter",            MatchMode::ExactOrTrunc16 },
-	{ "boswatcher",             MatchMode::ExactOrTrunc16 },
-	{ "FirmwareUpdateLauncher", MatchMode::ExactOrTrunc16 },
-	{ "efiupdater",             MatchMode::ExactOrTrunc16 },
-	{ "remoted",                MatchMode::ExactOrTrunc16 },
-	{ "eoshostd",               MatchMode::ExactOrTrunc16 },
-	{ "multiversed",            MatchMode::ExactOrTrunc16 },
-	{ "xartstorageremoted",     MatchMode::ExactOrTrunc16 },
-	{ "kernel_task",            MatchMode::ExactOnly      },
-	{ "launchd",                MatchMode::ExactOnly      },
-	{ "nvram",                  MatchMode::ExactOnly      },
-	{ "ioreg",                  MatchMode::ExactOnly      },
-	{ "system_profiler",        MatchMode::ExactOrTrunc16 },
+	{ "bridgeosupdated",                  MatchMode::ExactOrTrunc },
+	{ "bridgeOSUpdate",                   MatchMode::Prefix       },
+	{ "bosUpdateProxy",                   MatchMode::ExactOrTrunc },
+	{ "bosreporter",                      MatchMode::ExactOrTrunc },
+	{ "boswatcher",                       MatchMode::ExactOrTrunc },
+	{ "FirmwareUpdateLauncher",           MatchMode::ExactOrTrunc },
+	{ "FirmwarePasswordService",          MatchMode::ExactOrTrunc },
+	{ "firmwarepasswd",                   MatchMode::ExactOnly    },
+	{ "firmwaresyncd",                    MatchMode::ExactOnly    },
+	{ "efiupdater",                       MatchMode::ExactOrTrunc },
+	{ "com.apple.MobileAccessoryUpdater",  MatchMode::Prefix       },
+	{ "remoted",                          MatchMode::ExactOrTrunc },
+	{ "eoshostd",                         MatchMode::ExactOrTrunc },
+	{ "multiversed",                      MatchMode::ExactOrTrunc },
+	{ "xartstorageremoted",               MatchMode::ExactOrTrunc },
+	{ "kernel_task",                      MatchMode::ExactOnly    },
+	{ "launchd",                          MatchMode::ExactOnly    },
+	{ "nvram",                            MatchMode::ExactOnly    },
+	{ "ioreg",                            MatchMode::ExactOnly    },
+	{ "system_profiler",                  MatchMode::ExactOrTrunc },
 };
 
-// Software Update discovery, MobileAsset/Pallas, MobileSoftwareUpdate,
-// UpdateBrain, InstallAssistant, and Cryptex preparation daemons on Sonoma/Sequoia.
-constexpr ProcessPattern kUpdateProcesses[] = {
-	{ "softwareupdated",                   MatchMode::ExactOnly      },
-	{ "softwareupdate",                    MatchMode::ExactOnly      },
-	{ "suhelperd",                         MatchMode::ExactOnly      },
-	{ "com.apple.mobile.softwareupdated",  MatchMode::ExactOnly      },
-	{ "SoftwareUpdateNotificationManager", MatchMode::ExactOrTrunc16 },
-	{ "SoftwareUpdateLauncher",            MatchMode::ExactOrTrunc16 },
-	{ "com.apple.SoftwareUpdate",          MatchMode::Prefix         },
-	{ "mobileassetd",                      MatchMode::ExactOnly      },
-	{ "com.apple.MobileAsset.",            MatchMode::Prefix         },
-	{ "com.apple.MobileSoftwareUpdate.",   MatchMode::Prefix         },
-	{ "com.apple.NRD.",                    MatchMode::Prefix         },
-	{ "MobileSoftwareUpdate",              MatchMode::Prefix         },
-	{ "UpdateBrain",                       MatchMode::Prefix         },
-	{ "Cryptegraft",                       MatchMode::Prefix         },
-	{ "cryptegraft",                       MatchMode::Prefix         },
-	{ "InstallAssistant",                  MatchMode::ExactOrTrunc16 },
-	{ "Install macOS",                     MatchMode::Prefix         },
-	{ "osinstallersetupd",                 MatchMode::ExactOrTrunc16 },
-	{ "OSInstaller",                       MatchMode::ExactOrTrunc16 },
-	{ "OSISetup",                          MatchMode::ExactOrTrunc16 },
-	{ "startosinstall",                    MatchMode::ExactOrTrunc16 },
-	{ "OSUpdateAssistant",                 MatchMode::ExactOrTrunc16 },
-	{ "osupdateassistd",                   MatchMode::ExactOrTrunc16 },
-	{ "osupdateassist",                    MatchMode::ExactOnly      },
-	{ "macOS Update Assistant",            MatchMode::ExactOrTrunc16 },
-	{ "macOS-Updateass",                   MatchMode::Prefix         },
-	{ "system_installd",                   MatchMode::ExactOrTrunc16 },
-	{ "installd",                          MatchMode::ExactOnly      },
-	{ "installer",                         MatchMode::ExactOnly      },
-	{ "bootinstalld",                      MatchMode::ExactOrTrunc16 },
-	{ "CleanupPrepare",                    MatchMode::ExactOrTrunc16 },
-	{ "ramrod",                            MatchMode::ExactOnly      },
-	{ "cryptexd",                          MatchMode::ExactOnly      },
-	{ "cryptexctl",                        MatchMode::ExactOnly      },
-	{ "msu_run_update",                    MatchMode::ExactOnly      },
+// Core Software Update, MobileSoftwareUpdate, UpdateBrain, and Stage 1 installer
+// daemons that may read both sysctls and T2 Secure Boot NVRAM variables.
+// Excludes cryptexd/cryptexctl so background Safari/RSR Cryptex updates on
+// Sonoma/Sequoia are never personalized for a spoofed ApBoardID without an
+// AppleImage4 BORD hook.
+constexpr ProcessPattern kUpdateNvramProcesses[] = {
+	{ "softwareupdated",                             MatchMode::ExactOnly    },
+	{ "softwareupdate",                              MatchMode::ExactOnly    },
+	{ "suhelperd",                                   MatchMode::ExactOnly    },
+	{ "com.apple.mobile.softwareupdated",            MatchMode::ExactOnly    },
+	{ "SoftwareUpdateNotificationManager",           MatchMode::ExactOrTrunc },
+	{ "com.apple.SoftwareUpdateNotificationManager", MatchMode::ExactOrTrunc },
+	{ "SoftwareUpdateLauncher",                      MatchMode::ExactOrTrunc },
+	{ "com.apple.SoftwareUpdate.",                   MatchMode::DotPrefix    },
+	{ "com.apple.MobileSoftwareUpdate.",             MatchMode::DotPrefix    },
+	{ "com.apple.NRD.",                              MatchMode::DotPrefix    },
+	{ "MobileSoftwareUpdate",                        MatchMode::ExactOrTrunc },
+	{ "UpdateBrainService",                          MatchMode::ExactOrTrunc },
+	{ "CryptegraftService",                          MatchMode::ExactOrTrunc },
+	{ "cryptegraft",                                 MatchMode::ExactOnly    },
+	{ "InstallAssistant",                            MatchMode::ExactOrTrunc },
+	{ "Install macOS ",                              MatchMode::SpacePrefix  },
+	{ "osinstallersetupd",                           MatchMode::ExactOrTrunc },
+	{ "OSInstaller",                                 MatchMode::ExactOrTrunc },
+	{ "OSISetup",                                    MatchMode::ExactOrTrunc },
+	{ "startosinstall",                              MatchMode::ExactOrTrunc },
+	{ "OSUpdateAssistant",                           MatchMode::ExactOrTrunc },
+	{ "osupdateassistd",                             MatchMode::ExactOrTrunc },
+	{ "macOS Update Assistant",                      MatchMode::ExactOrTrunc },
+	{ "macOS-Updateassistent",                       MatchMode::ExactOrTrunc },
+	{ "system_installd",                             MatchMode::ExactOrTrunc },
+	{ "installd",                                    MatchMode::ExactOnly    },
+	{ "installer",                                   MatchMode::ExactOnly    },
+	{ "bootinstalld",                                MatchMode::ExactOrTrunc },
+	{ "CleanupPreparePathService",                   MatchMode::ExactOrTrunc },
+	{ "ramrod",                                      MatchMode::ExactOnly    },
+	{ "msu_run_update",                              MatchMode::ExactOnly    },
 };
+
+// MobileAsset daemons participate in Pallas/Software Update catalog discovery
+// via sysctls, but should not receive spoofed NVRAM ApBoardID globally.
+constexpr ProcessPattern kSysctlOnlyDiscoveryProcesses[] = {
+	{ "mobileassetd",         MatchMode::ExactOnly },
+	{ "com.apple.MobileAsset.", MatchMode::DotPrefix },
+};
+
+bool isComAppleName(const char *s, size_t len) {
+	static constexpr char kPrefix[] = "com.apple.";
+	static constexpr size_t kPrefixLen = sizeof(kPrefix) - 1;
+	return len >= kPrefixLen && memcmp(s, kPrefix, kPrefixLen) == 0;
+}
 
 bool matchesPatternList(const char *procName, const ProcessPattern *patterns, size_t count) {
 	if (!procName || procName[0] == '\0')
@@ -122,22 +140,44 @@ bool matchesPatternList(const char *procName, const ProcessPattern *patterns, si
 		const char *pat = patterns[i].name;
 		size_t patLen = strlen(pat);
 
-		if (nameLen == patLen && memcmp(procName, pat, patLen) == 0)
-			return true;
-
 		switch (patterns[i].mode) {
 		case MatchMode::ExactOnly:
+			if (nameLen == patLen && memcmp(procName, pat, patLen) == 0)
+				return true;
 			break;
-		case MatchMode::ExactOrTrunc16:
-			// BSD p_comm truncates process names at 16 bytes.
-			if (nameLen == 16 && patLen >= 17 && memcmp(procName, pat, 16) == 0)
+		case MatchMode::ExactOrTrunc:
+			if (nameLen == patLen && memcmp(procName, pat, patLen) == 0)
+				return true;
+			// XNU proc_name()/proc_selfname() copy p->p_name (32 chars + NUL).
+			if (nameLen == 32 && patLen > 32 && memcmp(procName, pat, 32) == 0)
+				return true;
+			// BSD p_comm truncates at 16 bytes; never truncate com.apple.* to avoid
+			// matching unrelated com.apple.Mobile* / com.apple.Softwa* daemons.
+			if (nameLen == 16 && patLen > 16 && !isComAppleName(pat, patLen) &&
+			    memcmp(procName, pat, 16) == 0) {
+				return true;
+			}
+			break;
+		case MatchMode::DotPrefix:
+			// Explicit reverse-DNS namespace prefix (e.g. "com.apple.MobileSoftwareUpdate.");
+			// matches full names and 32-char p_name, never 16-char "com.apple.Mobile".
+			if (nameLen >= patLen && memcmp(procName, pat, patLen) == 0)
+				return true;
+			break;
+		case MatchMode::SpacePrefix:
+			// App-bundle title prefix (e.g. "Install macOS "); require a suffix after the space.
+			if (nameLen > patLen && memcmp(procName, pat, patLen) == 0)
 				return true;
 			break;
 		case MatchMode::Prefix:
 			if (nameLen >= patLen && memcmp(procName, pat, patLen) == 0)
 				return true;
-			if (nameLen == 16 && patLen >= 17 && memcmp(procName, pat, 16) == 0)
+			if (nameLen == 32 && patLen > 32 && memcmp(procName, pat, 32) == 0)
 				return true;
+			if (nameLen == 16 && patLen > 16 && !isComAppleName(pat, patLen) &&
+			    memcmp(procName, pat, 16) == 0) {
+				return true;
+			}
 			break;
 		}
 	}
@@ -298,15 +338,17 @@ bool isExcludedFirmwareProcess(const char *procName) {
 bool isUpdateSysctlProcess(const char *procName) {
 	if (isExcludedFirmwareProcess(procName))
 		return false;
-	return matchesPatternList(procName, kUpdateProcesses,
-	                          sizeof(kUpdateProcesses) / sizeof(kUpdateProcesses[0]));
+	return matchesPatternList(procName, kUpdateNvramProcesses,
+	                          sizeof(kUpdateNvramProcesses) / sizeof(kUpdateNvramProcesses[0])) ||
+	       matchesPatternList(procName, kSysctlOnlyDiscoveryProcesses,
+	                          sizeof(kSysctlOnlyDiscoveryProcesses) / sizeof(kSysctlOnlyDiscoveryProcesses[0]));
 }
 
 bool isUpdateNvramProcess(const char *procName) {
 	if (isExcludedFirmwareProcess(procName))
 		return false;
-	return matchesPatternList(procName, kUpdateProcesses,
-	                          sizeof(kUpdateProcesses) / sizeof(kUpdateProcesses[0]));
+	return matchesPatternList(procName, kUpdateNvramProcesses,
+	                          sizeof(kUpdateNvramProcesses) / sizeof(kUpdateNvramProcesses[0]));
 }
 
 } // namespace t2pre

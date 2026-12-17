@@ -3,6 +3,7 @@ BSD 3-Clause License
 Copyright (c) 2026, Daniel Cook (cook0001). All rights reserved.
 Copyright (c) 2026, Matteo Iaccarino. All rights reserved.
 Copyright (c) 2026, Yan Zhaltkevich. All rights reserved.
+Copyright (c) 2026, Albert Steinhof. All rights reserved.
 Copyright (c) 2026, T2TahoeFixup contributors. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without modification,
@@ -27,3 +28,14 @@ OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
 LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
 OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
 ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+--------------------------------------------------------------------------------
+Third-Party Notices
+--------------------------------------------------------------------------------
+
+Lilu (SDK headers and plugin_start.cpp linked into binary builds)
+Copyright (c) 2016-2025, vit9696 / Acidanthera. All rights reserved.
+Licensed under the BSD 3-Clause License (same terms and disclaimer as above).
+
+MacKernelSDK (build-time kernel headers)
+Licensed under the Apple Public Source License Version 2.0 (APSL 2.0).
