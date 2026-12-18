@@ -99,6 +99,10 @@ Derived from [T2TahoeFixup](https://github.com/cook0001/T2TahoeFixup) (BSD 3-Cla
 - **Albert Steinhof (`@albert-steinhof`)**: Upstream `T2TahoeFixup` / BridgePatcher compatibility-check script design (`check_compat.py`).
 - **Acidanthera / vit9696**: `Lilu` (BSD 3-Clause; `plugin_start.cpp` and SDK headers are compiled into binary builds) and `MacKernelSDK` (APSL 2.0, build-time headers fetched via `make deps`).
 
+## Support
+
+Optional support is welcome via [GitHub Sponsors](https://github.com/sponsors/cook0001) or [Ko-fi](https://ko-fi.com/patchcraft).
+
 ## License and Legal Disclaimer
 
 Copyright (c) 2026, Daniel Cook (cook0001) and upstream `T2TahoeFixup` contributors. All rights reserved.
