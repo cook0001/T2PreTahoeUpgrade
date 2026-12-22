@@ -101,7 +101,7 @@ Derived from [T2TahoeFixup](https://github.com/cook0001/T2TahoeFixup) (BSD 3-Cla
 
 ## Support
 
-Optional support is welcome via [GitHub Sponsors](https://github.com/sponsors/cook0001) or [Ko-fi](https://ko-fi.com/patchcraft).
+Support Intel T2 research via [GitHub Sponsors](https://github.com/sponsors/cook0001) or [Ko-fi](https://ko-fi.com/patchcraft).
 
 ## License and Legal Disclaimer
 
