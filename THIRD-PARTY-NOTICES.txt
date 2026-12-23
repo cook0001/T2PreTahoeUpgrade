@@ -1,0 +1,8 @@
+Third-Party Notices — T2PreTahoeUpgrade
+=======================================
+Lilu (SDK headers and plugin_start.cpp linked into binary builds)
+Copyright (c) 2016-2025, vit9696 / Acidanthera. All rights reserved.
+Licensed under the BSD 3-Clause License (same terms and disclaimer as above).
+
+MacKernelSDK (build-time kernel headers)
+Licensed under the Apple Public Source License Version 2.0 (APSL 2.0).
